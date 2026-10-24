@@ -58,8 +58,11 @@ the application class path:
 java --enable-native-access=ALL-UNNAMED ...
 ```
 
-Native-backed modules load bundled resources under `natives/{os}-{arch}/` first
-if present in the runtime class path, then fall back to system libraries.
+Native loaders use bundled resources under `natives/{os}-{arch}/` when present
+in the runtime class path. System libraries are tried only when the bundled
+resource is absent; extraction and loading errors propagate without a fallback.
+Load the required native libraries before using their bindings. In particular,
+call `LibGMP.load()` before the first use of `BigInt` or its constants.
 
 Native library names used by the loaders:
 

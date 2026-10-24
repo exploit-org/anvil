@@ -57,8 +57,10 @@ boolean ok = verifier.verify(message, signature, keys.publicKey());
 ## Runtime
 
 The module uses libsodium through Java FFM bindings. The loader tries a bundled
-`natives/{os}-{arch}/` resource first, then falls back to
-`System.loadLibrary("sodium")` and `System.loadLibrary("libsodium")`.
+`natives/{os}-{arch}/` resource first and falls back to
+`System.loadLibrary("sodium")` and `System.loadLibrary("libsodium")` only when
+that resource is absent. Errors extracting or loading an existing bundled
+library propagate without a fallback.
 
 Applications that use this module through the class path should launch with:
 

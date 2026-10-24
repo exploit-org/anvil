@@ -39,7 +39,10 @@ dependencies {
 
 ```java
 import org.exploit.bigint.BigInt;
+import org.exploit.bigint.LibGMP;
 import org.exploit.bigint.util.PrimeNumberGenerator;
+
+LibGMP.load();
 
 try (var x = BigInt.valueOf(42);
      var y = BigInt.valueOf(17);
@@ -78,9 +81,11 @@ concurrent call has finished; closing wipes its private buffers.
 
 ## Runtime
 
-`LibGMP.load()` is called by `BigInt` static initialization. The loader tries a
-bundled resource path under `natives/{os}-{arch}/` first, then falls back to
-`System.loadLibrary("gmp")`.
+Load GMP explicitly with `LibGMP.load()` before the first use of `BigInt`,
+including its constants. `BigInt` does not load native libraries automatically.
+The loader tries a bundled resource under `natives/{os}-{arch}/` first and uses
+`System.loadLibrary("gmp")` only when that resource is absent. Errors extracting
+or loading an existing bundled library propagate without a system fallback.
 
 Applications that use this module through the class path should launch with:
 
