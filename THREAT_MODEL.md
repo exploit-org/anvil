@@ -169,13 +169,18 @@ This document describes the threat model for three threshold cryptographic schem
 
 #### T-4.4.1: Timing Leakage on Secret Operations
 
-- **Attack:** Variable-time scalar multiplication or modular exponentiation leaks bits of secret values through timing observations.
+- **Attack:** An attacker who can observe execution time may infer information about private keys, key shares, or nonces from variable-time arithmetic.
 - **Mitigation:**
-    - Secret-dependent modular exponentiations use `modPowSec` (GMP `mpz_powm_sec`).
-    - Secret-dependent multiplications use `multiplySec` (GMP `mpn_sec_mul`).
-    - Paillier decryption and CRT operations use constant-time primitives.
-    - FROST scalar serialization avoids data-dependent branching.
-- **Residual risk:** Implementation-dependent. Underlying GMP library operations should be audited for constant-time guarantees on deployment platform.
+    - P-256 point multiplication uses a 256-step Java ladder with masked swaps. Bytecode inspection confirmed that the loop counter controls all branching in the ladder. Complete addition formulas handle doubling, inverse points, and infinity through the same arithmetic. Point normalization uses fixed-width field arithmetic. [P-256 point operations](ecc-p256/src/main/java/org/exploit/ecc/p256/point/P256PointOps.java#L297)
+    - P-256 key generation samples 32-byte scalars. ECDSA signing uses fixed-width arithmetic modulo the group order for nonce inversion, signature computation, and low-S selection. [Scalar sampling](ecc-p256/src/main/java/org/exploit/ecc/p256/field/P256Scalar.java#L10) · [ECDSA signing](ecc-p256/src/main/java/org/exploit/ecc/p256/signer/AbstractP256ECDSASignerSupport.java#L53)
+    - Conversion from `BigInt` to a P-256 scalar uses a fixed working width for inputs up to 768 bits with a public modulus. Larger inputs use a width derived from their limb count. [Fixed-width residue conversion](bigint/src/main/java/org/exploit/bigint/FixedWidthArithmetic.java#L62)
+    - The built-in FROST ciphersuites encode secret shares to 32 bytes and reduce `H3` output at a fixed width. Proof of possession, Lagrange-weighted shares, and signature shares use fixed-width arithmetic, including the BIP-340 and Taproot signing variants. [FROST nonce and proof preparation](t-schnorr/src/main/java/org/exploit/tss/frost/preprocessor/FrostPreProcessor.java#L24) · [Lagrange-weighted shares](t-schnorr/src/main/java/org/exploit/tss/frost/util/Polynomials.java#L11) · [FROST signature shares](t-schnorr/src/main/java/org/exploit/tss/frost/signature/FrostPartialSignatureClient.java#L55)
+    - FROST computes commitments from secret scalars with generator multiplication. P-256 uses its masked ladder. Ed25519 and secp256k1 feed fixed-width residues to their native generator multiplication routines and mask zero-scalar results to the identity. [Ed25519 generator multiplication](ecc-ed25519/src/main/java/org/exploit/ecc/ed25519/Ed25519.java#L81) · [secp256k1 generator multiplication](ecc-secp256k1/src/main/java/org/exploit/ecc/secp256k1/point/Secp256k1PointOps.java#L60)
+    - Paillier decryption uses GMP secure exponentiation and multiplication alongside general division and reduction. [Paillier decryption](paillier/src/main/java/org/exploit/crypto/paillier/Paillier.java#L87)
+- **Residual risk:**
+    - P-256 scalar sampling can retry. ECDSA also retries when `r` or `s` is zero.
+    - General secp256k1 point multiplication calls the variable-time public-key tweak routine. FROST uses this routine with public scalars in verification and aggregation. [secp256k1 point multiplication](ecc-secp256k1/src/main/java/org/exploit/ecc/secp256k1/point/Secp256k1PointOps.java#L131) · [libsecp256k1 tweak multiplication](https://github.com/bitcoin-core/secp256k1/blob/v0.6.0/src/eckey_impl.h#L73)
+    - Threshold ECIES also uses size-dependent `BigInt` multiplication and general modular reduction when it computes a Lagrange-weighted key share. [Threshold ECIES scalar arithmetic](t-ecies/src/main/java/org/exploit/ecies/util/Polynomials.java#L11)
 
 #### T-4.4.2: Native Library Substitution / FFM Boundary Abuse
 
@@ -263,4 +268,3 @@ This document describes the threat model for three threshold cryptographic schem
 
 1. **GG20 UC Security:** Current implementation is proven secure in the standalone model. Migration to CGGMP24-style UC-secure protocol is planned to support safe parallel execution.
 2. **Post-Quantum:** FROST, GG20, and Threshold ECIES all rely on DLP/CDH hardness. We already work on threshold post-quantum signature schemes, first ML-DSA is in our roadmap.
-3. **Constant-Time Guarantees:** While secret-dependent operations use `*Sec` variants, a formal audit of the underlying native (GMP) library for constant-time behavior on all target platforms is recommended.
