@@ -87,6 +87,21 @@ The loader tries a bundled resource under `natives/{os}-{arch}/` first and uses
 `System.loadLibrary("gmp")` only when that resource is absent. Errors extracting
 or loading an existing bundled library propagate without a system fallback.
 
+By default, Anvil selects a `SecureRandom` from the JDK. To use a configured
+PKCS#11 provider, select its RNG during application startup, before any Anvil
+operation that needs randomness.
+
+```java
+import java.security.SecureRandom;
+import org.exploit.bigint.util.CSPRNG;
+
+CSPRNG.configure(SecureRandom.getInstance("PKCS11", provider));
+```
+
+The source is selected once. Changing it after configuration or first use
+throws `IllegalStateException`. Failures from the selected provider propagate
+to the calling operation.
+
 Applications that use this module through the class path should launch with:
 
 ```bash
