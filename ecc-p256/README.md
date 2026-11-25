@@ -24,7 +24,7 @@ support, and XMD:SHA-256 hash-to-curve mapping.
 | ECDSA | `P256ECDSASigner`, `P256ECDSAVerifier`, `P256ECDSASignature` |
 | Recoverable ECDSA | `P256RecoverableECDSASigner`, `P256RecoverableECDSASignature` |
 | Hash-to-curve | `P256HashToCurve`, `P256XmdSha256SSWUROSuite` |
-| Field arithmetic | `Secp256R1Field` |
+| Field arithmetic | `P256Field`, `Secp256R1Field` |
 
 ## Usage
 
@@ -54,6 +54,21 @@ boolean ok = verifier.verify(msg32, signature, keys.publicKey());
 ECDSA signatures encode as compact `r || s` byte arrays. Recoverable signatures
 append a one-byte recovery id. `P256PointOps` supports compressed and
 uncompressed SEC1 point encodings.
+
+## Secret arithmetic
+
+Point multiplication uses 256 steps with masked swaps. Point addition uses
+complete formulas in homogeneous projective coordinates. Field operations and
+normalization use fixed widths. ECDSA key generation and signing use 32-byte
+private scalars and fixed-width operations modulo the group order.
+The public scalar API uses `BigInt`, and conversion to a point scalar uses the
+fixed-width residue operation. This path requires the existing 64-bit GMP
+runtime and has no OpenSSL dependency.
+
+The fixed-width `BigInt` path covers secret inputs up to 768 bits. Larger
+integers remain supported with a working width derived from their limb count.
+
+The point addition formulas come from [Renes, Costello, and Batina, section 3.2](https://eprint.iacr.org/2015/1060.pdf).
 
 ## Dependencies
 
