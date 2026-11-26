@@ -102,6 +102,8 @@ The source is selected once. Changing it after configuration or first use
 throws `IllegalStateException`. Failures from the selected provider propagate
 to the calling operation.
 
+This entry point configures the same source as [`util.CSPRNG`](../util/README.md#random-source).
+
 Applications that use this module through the class path should launch with:
 
 ```bash
