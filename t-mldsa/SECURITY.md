@@ -24,17 +24,48 @@ protocol. Consequently, standard ML-DSA verification compatibility is proven,
 but post-quantum security of the complete distributed protocol remains
 conditional on extending the reduction to the QROM.
 
-## Hyperball Sampler
+## Timing of Secret Operations
 
-For dimension `d`, the implementation samples independent standard normal
+Polynomial normalization and NTT arithmetic use fixed-width integer reduction
+and masked corrections. In signing round three, the signer computes the norm
+and rounds the response for every candidate before deciding which responses to
+release. Rejected responses are discarded and erased. The protocol continues
+to expose the rejection status through its round-three output.
+
+The short-polynomial sampler used for fresh keys and DKG consumes 512 SHAKE
+bytes per polynomial. It selects the first 256 valid nibbles in stream order,
+using the same output indices for every nibble. It fails closed when there
+are too few valid nibbles. With uniform SHAKE output, the worst-case probability
+per polynomial is below `2^-300`, from the lower tail of
+`Binomial(1024, 9/16)` for `eta = 4`.
+
+The hyperball sampler uses binary64 arithmetic with fixed step counts. Loop
+counters and public parameters determine the array indices.
+Key migration derives the public key with the same fixed-width polynomial
+arithmetic and uses fixed-width Gaussian sampling. The sampler reads all
+entries of its probability tables for each draw.
+
+This timing review covers Java control flow and array access before publication.
+Deployment-specific machine code and fine-grained timing remain unverified.
+The standalone Bouncy Castle ML-DSA signer and key generator are outside this
+review. Bouncy Castle supplies SHAKE256 and public signature verification for
+the threshold protocol.
+
+## Sampling a hyperball
+
+For dimension `d`, the sampler generates independent standard normal
 coordinates, normalizes their direction, and independently samples radius
 `r * U^(1/d)`. In exact real arithmetic this is uniform in the `d`-dimensional
 ball. Scaling the first `256*l` coordinates by `nu` produces the imbalanced
 distribution used by the paper. Coefficient-wise rounding then produces the
 specified integer distribution.
 
-The implementation uses `StrictMath`, open-interval uniforms, compensated norm
-summation, checked dimensions/nonces, and zeroes temporary buffers. The JUnit
+The binary64 sampler uses an odd-power series for the logarithm, Taylor
+polynomials for the trigonometric functions and the radial exponent, and eight
+Newton steps for the reciprocal and inverse square root. Range reduction keeps
+the trigonometric arguments within `[-pi/4, pi/4]` and the radial exponent's
+magnitude below `0.144`. It uses open-interval uniforms, compensated norm
+summation, and clears temporary buffers. The JUnit
 suite checks radial distribution, directional moments, norm bounds, and a
 control vector generated at 100 decimal digits by
 `src/test/python/hypball_mpfr_oracle.py`.
@@ -126,16 +157,21 @@ the paper's compact `sigma = sqrt(2)` standard-deviation profile, not a profile
 narrower by a factor of `sqrt(2)`.
 
 Sampling uses integer CDT tables with weights
-`floor(2^384 exp(-x^2 / (2 sigma^2)))`, not binary floating point. Supports are
+`floor(2^384 exp(-x^2 / (2 sigma^2)))`. Supports are
 `[-30,30]` and `[-54,54]`. The omitted Gaussian tail and table quantization,
 including conditioning for every supported `S <= 20`, are conservatively below
-`2^-300` statistical distance. Exact integer convolution proves acceptance is
-greater than 1/5 for every supported target and share count, so exhausting the
-1024-attempt fail-closed limit has probability below `2^-300` with a correct
-CSPRNG. Uniform integer draws also fail closed after 384 retries; each retry
-accepts with probability at least 1/2, giving a per-draw failure bound of
-`2^-384` and a full-operation union bound below `2^-350`. JUnit checks these
-bounds from the actual tables; the independent
+`2^-300` statistical distance. The sampler rounds magnitude CDF thresholds
+down to 383 bits and draws a separate sign bit. At most 54 thresholds contribute
+less than `2^-377` of statistical distance per proposal. With at most 19
+proposals per candidate and an acceptance probability greater than 1/5 before rounding,
+the extra distance after conditioning is below `2^-368` per coefficient.
+
+The sampler evaluates 1,024 candidates per coefficient and keeps the first
+accepted one using masks. The probability that all 1,024 candidates fail is
+below `2^-300`. Each key split draws a 64-byte seed from the configured CSPRNG and
+expands it with SHAKE256 under a separate domain. `BigInteger` builds the public
+tables at initialization. The sampler uses six fixed-width words per draw.
+JUnit checks the weight and acceptance bounds. The independent
 `src/test/python/key_sharing_gaussian_oracle.py` regenerates all table entries
 at both 220 and 320 decimal digits and requires identical integer tables.
 
@@ -155,9 +191,8 @@ provide multiple hints about the same secret. For migration,
 `splitAndDestroy` erases the in-memory source key after a successful split;
 external copies and backups remain the caller's responsibility.
 
-The sampler and Java `BigInteger` are not claimed to be constant-time. Key
-sharing must run in the same protected local environment as ordinary ML-DSA key
-generation, without exposing fine-grained timing to an attacker.
+Key sharing handles the complete source private key. Run it in a protected
+local environment that prevents attackers from observing fine-grained timing.
 
 ## Distribution Estimation
 
