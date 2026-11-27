@@ -3,7 +3,7 @@
 Coordinates:
 
 ```text
-org.exploit.anvil:ecc-p256:0.3.1
+org.exploit.anvil:ecc-p256:0.4.0
 ```
 
 Java package:
@@ -30,7 +30,7 @@ support, and XMD:SHA-256 hash-to-curve mapping.
 
 ```groovy
 dependencies {
-    implementation platform("org.exploit.anvil:bom:0.3.1")
+    implementation platform("org.exploit.anvil:bom:0.4.0")
     implementation "org.exploit.anvil:ecc-p256"
 }
 ```
