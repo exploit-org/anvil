@@ -1,4 +1,4 @@
-# anvil-ecc-p256
+# P-256
 
 Coordinates:
 
@@ -57,10 +57,11 @@ uncompressed SEC1 point encodings.
 
 ## Secret arithmetic
 
-Point multiplication uses 256 steps with masked swaps. Point addition uses
-complete formulas in homogeneous projective coordinates. Field operations and
-normalization use fixed widths. ECDSA key generation and signing use 32-byte
-private scalars and fixed-width operations modulo the group order.
+Point multiplication uses a fixed number of windows and scans every table
+entry when selecting a point. Point addition uses complete formulas in
+homogeneous projective coordinates. Field operations and normalization use fixed
+widths. ECDSA key generation and signing use 32-byte private scalars and
+fixed-width operations modulo the group order.
 The public scalar API uses `BigInt`, and conversion to a point scalar uses the
 fixed-width residue operation. This path requires the existing 64-bit GMP
 runtime and has no OpenSSL dependency.
