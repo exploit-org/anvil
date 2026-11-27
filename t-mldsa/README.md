@@ -45,9 +45,13 @@ import org.exploit.mldsa.signer.MLDSAVerifier;
 var factory = new MLDSAKeyFactory(MLDSAParameters.ML_DSA_44);
 var keyPair = factory.generate();
 
-var signature = new MLDSASigner().sign(message, keyPair.privateKey());
+var signer = new MLDSASigner();
+var signature = signer.sign(message, keyPair.privateKey());
 var ok = new MLDSAVerifier().verify(message, signature, keyPair.publicKey());
 ```
+
+Hedged signing uses Anvil's configured CSPRNG by default. Pass a `SecureRandom`
+to select a different source. Pass an explicit `null` for deterministic signing.
 
 ## Integration Model
 

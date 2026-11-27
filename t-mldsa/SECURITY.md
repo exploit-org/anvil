@@ -45,11 +45,24 @@ Key migration derives the public key with the same fixed-width polynomial
 arithmetic and uses fixed-width Gaussian sampling. The sampler reads all
 entries of its probability tables for each draw.
 
-This timing review covers Java control flow and array access before publication.
-Deployment-specific machine code and fine-grained timing remain unverified.
-The standalone Bouncy Castle ML-DSA signer and key generator are outside this
-review. Bouncy Castle supplies SHAKE256 and public signature verification for
-the threshold protocol.
+### Plain ML-DSA
+
+The plain key factory uses the same short-polynomial sampler and fixed-width
+NTT arithmetic as threshold key generation. Plain signing evaluates all
+norm bounds and the hint weight before branching on candidate acceptance.
+The checks scan every coefficient. Signature encoding follows acceptance.
+
+The signing loop retains the FIPS 204 retry behavior and returns the first
+accepted candidate. The number of attempts is observable. Challenge sampling
+uses hash output, which [mldsa-native treats as public even for rejected
+candidates](https://github.com/pq-code-package/mldsa-native/blob/v2.0.0/mldsa/src/sign.c#L725-L739).
+Plain signing uses Anvil's configured CSPRNG by default. Reserve the explicit
+deterministic mode for environments with other side-channel protections.
+[FIPS 204, sections 3.4 and 3.6](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.204.pdf#page=21)
+
+The timing review covers Java control flow and array access. The machine code
+and fine-grained timing of the deployed JVM still require validation.
+Bouncy Castle supplies SHAKE256 and public signature verification.
 
 ## Sampling a hyperball
 

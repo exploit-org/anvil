@@ -168,7 +168,7 @@ Anvil supports four threshold protocols for custody, payments, and distributed s
 
 #### T-4.3.3. Invalid partial decrypt in ECIES
 
-- **Attack.** Malicious participant submits a partial decrypt with an invalid DLEQ proof to abort decryption without revealing their key share.
+- **Attack.** A malicious participant submits a partial decrypt with an invalid DLEQ proof to stop decryption without revealing their key share.
 - **Mitigation.** Identifiable abort: `IdentifiableAbortException` exposes the participant index. Coordinator can retry with a different quorum excluding the identified participant.
 - **Residual risk.** A corrupted participant can cause denial of service in a threshold-1-of-n setup. Quorum redundancy (n > t) helps preserve availability.
 
@@ -178,18 +178,21 @@ Anvil supports four threshold protocols for custody, payments, and distributed s
 
 - **Attack.** Timing observations of variable-time arithmetic may reveal information about key material or nonces.
 - **Mitigation**
-    - P-256 point multiplication uses a 256-step Java ladder with masked swaps. Bytecode inspection confirmed that the loop counter controls all branching in the ladder. Complete addition formulas handle doubling, inverse points, and infinity through the same arithmetic. Point normalization uses fixed-width field arithmetic. [P-256 point operations](ecc-p256/src/main/java/org/exploit/ecc/p256/point/P256PointOps.java#L297)
+    - P-256 point multiplication uses a fixed number of windows and scans every table entry at each selection. Complete addition formulas support doubling, inverse points, and infinity. Point normalization uses fixed-width field arithmetic. [P-256 point operations](ecc-p256/src/main/java/org/exploit/ecc/p256/point/P256PointOps.java)
     - P-256 key generation samples 32-byte scalars. ECDSA signing uses fixed-width arithmetic modulo the group order for nonce inversion, signature computation, and low-S selection. [Scalar sampling](ecc-p256/src/main/java/org/exploit/ecc/p256/field/P256Scalar.java#L10) · [ECDSA signing](ecc-p256/src/main/java/org/exploit/ecc/p256/signer/AbstractP256ECDSASignerSupport.java#L53)
-    - Conversion from `BigInt` to a P-256 scalar uses a fixed working width for inputs up to 768 bits with a public modulus. Larger inputs use a width derived from their limb count. [Fixed-width residue conversion](bigint/src/main/java/org/exploit/bigint/FixedWidthArithmetic.java#L62)
+    - Conversion from `BigInt` to a P-256 scalar uses a fixed working width for inputs up to 768 bits with a public modulus. Larger inputs use a width derived from their limb count. [Fixed-width residue conversion](bigint/src/main/java/org/exploit/bigint/FixedWidthArithmetic.java)
     - The built-in FROST ciphersuites encode secret shares to 32 bytes and reduce `H3` output at a fixed width. Proof of possession, Lagrange-weighted shares, and signature shares use fixed-width arithmetic, including the BIP-340 and Taproot signing variants. [FROST nonce and proof preparation](t-schnorr/src/main/java/org/exploit/tss/frost/preprocessor/FrostPreProcessor.java#L24) · [Lagrange-weighted shares](t-schnorr/src/main/java/org/exploit/tss/frost/util/Polynomials.java#L11) · [FROST signature shares](t-schnorr/src/main/java/org/exploit/tss/frost/signature/FrostPartialSignatureClient.java#L55)
-    - FROST computes commitments from secret scalars with generator multiplication. P-256 uses its masked ladder. Ed25519 and secp256k1 feed fixed-width residues to their native generator multiplication routines and mask zero-scalar results to the identity. [Ed25519 generator multiplication](ecc-ed25519/src/main/java/org/exploit/ecc/ed25519/Ed25519.java#L81) · [secp256k1 generator multiplication](ecc-secp256k1/src/main/java/org/exploit/ecc/secp256k1/point/Secp256k1PointOps.java#L60)
-    - Paillier decryption uses GMP secure exponentiation and multiplication alongside general division and reduction. [Paillier decryption](paillier/src/main/java/org/exploit/crypto/paillier/Paillier.java#L87)
+    - FROST computes commitments from secret scalars with generator multiplication. Ed25519 and secp256k1 feed fixed-width residues to their native generator multiplication routines and mask zero-scalar results to the identity. [Ed25519 generator multiplication](ecc-ed25519/src/main/java/org/exploit/ecc/ed25519/Ed25519.java#L81) · [secp256k1 generator multiplication](ecc-secp256k1/src/main/java/org/exploit/ecc/secp256k1/point/Secp256k1PointOps.java#L60)
+    - Paillier proofs use timing-resistant GMP exponentiation and modular multiplication for secret inputs. The factor prover uses a public exponent width and selects the base without branching on the sign of the mask. [Factor proof](paillier/src/main/java/org/exploit/crypto/paillier/zk/prover/NoSmallFactorProver.java)
+    - GG20 uses the timing-resistant secp256k1 generator routine for commitments made with the standard generator. [Generator multiplication](ecc-secp256k1/src/main/java/org/exploit/ecc/secp256k1/point/Secp256k1PointOps.java)
     - Threshold ML-DSA uses fixed-width polynomial arithmetic and a fixed-work hyperball sampler. Round three evaluates every candidate before disclosing the protocol's rejection flags. Key import scans fixed-width Gaussian tables and selects the first accepted sample after a fixed number of draws. [Threshold ML-DSA timing scope](t-mldsa/SECURITY.md#timing-of-secret-operations)
+    - Plain ML-DSA uses fixed-width arithmetic and evaluates all candidate bounds before branching on acceptance. [Plain ML-DSA timing scope](t-mldsa/SECURITY.md#plain-ml-dsa)
 - **Residual risk**
     - P-256 scalar sampling can retry. ECDSA also retries when `r` or `s` is zero.
-    - General secp256k1 point multiplication calls the variable-time public-key tweak routine. FROST uses this routine with public scalars in verification and aggregation. [secp256k1 point multiplication](ecc-secp256k1/src/main/java/org/exploit/ecc/secp256k1/point/Secp256k1PointOps.java#L131) · [libsecp256k1 tweak multiplication](https://github.com/bitcoin-core/secp256k1/blob/v0.6.0/src/eckey_impl.h#L73)
+    - GMP's timing protections apply to operands of the same width. Paillier sampling can retry. Paillier decryption uses variable-time division and reduction, and BiPrime computes the secret group order using variable-time arithmetic. [Paillier decryption](paillier/src/main/java/org/exploit/crypto/paillier/Paillier.java) · [BiPrime generation](paillier/src/main/java/org/exploit/crypto/paillier/zk/prover/BiPrimeProver.java)
+    - General secp256k1 point multiplication calls the variable-time public-key tweak routine. FROST uses this routine with public scalars in verification and aggregation. [secp256k1 point multiplication](ecc-secp256k1/src/main/java/org/exploit/ecc/secp256k1/point/Secp256k1PointOps.java) · [libsecp256k1 tweak multiplication](https://github.com/bitcoin-core/secp256k1/blob/v0.6.0/src/eckey_impl.h#L73)
     - Threshold ECIES also uses size-dependent `BigInt` multiplication and general modular reduction when it computes a Lagrange-weighted key share. [Threshold ECIES scalar arithmetic](t-ecies/src/main/java/org/exploit/ecies/util/Polynomials.java#L11)
-    - Threshold ML-DSA timing review covers Java control flow and memory indices before publication. Fine-grained timing on the deployed JVM and platform requires separate validation. The standalone Bouncy Castle signer and key generator are outside this claim.
+    - The ML-DSA timing review covers Java control flow and memory indices. Plain signing draws fresh randomness from the configured CSPRNG by default. The number of attempts remains observable. Fine-grained timing on the deployed JVM and platform requires separate validation.
 
 #### T-4.4.2. Native library substitution and FFM boundary abuse
 
@@ -250,7 +253,7 @@ Anvil supports four threshold protocols for custody, payments, and distributed s
 | Property                             | Guarantee                                        | Condition                            |
 |--------------------------------------|--------------------------------------------------|--------------------------------------|
 | Existential Unforgeability (EUF-CMA) | Adversary cannot forge signatures                | < t participants corrupted           |
-| Robustness                           | NOT provided (by design)                         | Misbehaving participant causes abort |
+| Robustness                           | Signing can stop                                 | Participant fault                    |
 | Identifiable Abort                   | Coordinator can identify misbehaving participant | Authenticated channel                |
 | Non-deterministic Nonces             | Required for multi-party security                | H3 hedging + CSPRNG                  |
 | BIP-340/341 Compatibility            | Schnorr/Taproot signatures verifiable on Bitcoin | secp256k1 BIP schemes only           |
