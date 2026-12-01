@@ -3,7 +3,7 @@
 Coordinates:
 
 ```text
-org.exploit.anvil:util:0.4.0
+org.exploit.anvil:util:0.4.1
 ```
 
 Java package:
@@ -31,7 +31,7 @@ where concatenation alone is ambiguous.
 
 ```groovy
 dependencies {
-    implementation platform("org.exploit.anvil:bom:0.4.0")
+    implementation platform("org.exploit.anvil:bom:0.4.1")
     implementation "org.exploit.anvil:util"
 }
 ```

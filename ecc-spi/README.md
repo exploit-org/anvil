@@ -3,7 +3,7 @@
 Coordinates:
 
 ```text
-org.exploit.anvil:ecc-spi:0.4.0
+org.exploit.anvil:ecc-spi:0.4.1
 ```
 
 Java packages:
@@ -33,7 +33,7 @@ interfaces extend those base contracts.
 
 ```groovy
 dependencies {
-    implementation platform("org.exploit.anvil:bom:0.4.0")
+    implementation platform("org.exploit.anvil:bom:0.4.1")
     implementation "org.exploit.anvil:ecc-spi"
 }
 ```

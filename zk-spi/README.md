@@ -3,7 +3,7 @@
 Coordinates:
 
 ```text
-org.exploit.anvil:zk-spi:0.4.0
+org.exploit.anvil:zk-spi:0.4.1
 ```
 
 Java package:
@@ -30,7 +30,7 @@ It contains no proof implementation.
 
 ```groovy
 dependencies {
-    implementation platform("org.exploit.anvil:bom:0.4.0")
+    implementation platform("org.exploit.anvil:bom:0.4.1")
     implementation "org.exploit.anvil:zk-spi"
 }
 ```
