@@ -5,7 +5,5 @@ dependencies {
     implementation "org.bouncycastle:bcprov-jdk18on:${rootProject.ext.bouncyCastleVersion}"
 
     testImplementation project(':bigint')
-    testImplementation rootProject.ext.tss4jNative('linux-amd64')
-    testImplementation rootProject.ext.tss4jNative('macos-aarch64')
-    testImplementation rootProject.ext.tss4jNative('windows-amd64')
+    testRuntimeOnly rootProject.ext.testNatives
 }

@@ -71,7 +71,10 @@ ext {
     lombokVersion = '1.18.44'
     bouncyCastleVersion = '1.83'
     guavaVersion = '33.4.8-jre'
-    tss4jNativesVersion = '1.0.0'
+    // Native bundles built by natives/ (separate build and version, see natives/README.md).
+    anvilNativesVersion = '1.0.0'
+    anvilNativeLibraries = ['gmp', 'secp256k1', 'sodium']
+    anvilNativesRepo = findProperty('anvilNativesRepo')
 
     anvilPomUrl = findProperty('pomUrl') ?: 'https://github.com/exploit-org/anvil'
     anvilScmUrl = findProperty('pomScmUrl') ?: anvilPomUrl
@@ -176,9 +179,10 @@ ext {
             ]
     ]
 
-    tss4jNative = { classifier ->
-        "org.exploit:tss4j-natives:${tss4jNativesVersion}:${classifier}@jar"
-    }
+    // Tests load the published org.exploit.anvil:natives-* artifacts. To test
+    // a fresh native build first, point -PanvilNativesRepo at its repository,
+    // e.g. natives/build/gradle/repos/staging (see natives/README.md).
+    testNatives = anvilNativeLibraries.collect { "org.exploit.anvil:natives-${it}:${anvilNativesVersion}" }
 }
 
 def configurePom = { MavenPublication publication, Project p ->
@@ -256,6 +260,15 @@ allprojects {
     version = rootProject.version
 
     repositories {
+        if (rootProject.ext.anvilNativesRepo) {
+            maven {
+                name = 'AnvilNatives'
+                url = rootProject.file(rootProject.ext.anvilNativesRepo.toString())
+                content {
+                    includeModuleByRegex('org\\.exploit\\.anvil', 'natives-.*')
+                }
+            }
+        }
         mavenCentral()
     }
 }
@@ -379,6 +392,9 @@ project(':bom') {
         constraints {
             rootProject.ext.anvilJavaProjects.each { projectPath ->
                 api project(projectPath)
+            }
+            rootProject.ext.anvilNativeLibraries.each { library ->
+                api "org.exploit.anvil:natives-${library}:${rootProject.ext.anvilNativesVersion}"
             }
         }
     }

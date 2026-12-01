@@ -2,7 +2,5 @@ dependencies {
     api project(':ecc-spi')
 
     testImplementation project(':bigint')
-    testImplementation rootProject.ext.tss4jNative('linux-amd64')
-    testImplementation rootProject.ext.tss4jNative('macos-aarch64')
-    testImplementation rootProject.ext.tss4jNative('windows-amd64')
+    testRuntimeOnly rootProject.ext.testNatives
 }

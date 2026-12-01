@@ -76,6 +76,21 @@ Native library names used by the loaders:
 Loader resource tags are formed from `linux`, `macos`, or `windows` plus
 `amd64` or `aarch64`, for example `linux-amd64` or `macos-aarch64`.
 
+Prebuilt libraries for `linux-amd64`, `linux-aarch64`, `macos-aarch64` and
+`macos-amd64` are published as separate artifacts, one per library, each under
+its upstream license. The modules do not depend on them; add the ones you need:
+
+```groovy
+dependencies {
+    runtimeOnly "org.exploit.anvil:natives-gmp"        // LGPL-3.0-or-later OR GPL-2.0-or-later
+    runtimeOnly "org.exploit.anvil:natives-secp256k1"  // MIT
+    runtimeOnly "org.exploit.anvil:natives-sodium"     // ISC
+}
+```
+
+The BOM supplies their version. See [natives/README.md](natives/README.md) for
+the build configuration, checks, licensing and the release procedure.
+
 ## Modules
 
 | Artifact | Module path | Main packages | Scope |
