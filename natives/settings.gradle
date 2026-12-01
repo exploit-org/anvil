@@ -1,0 +1,9 @@
+// Standalone build: the native bundles have their own version and release
+// cadence, independent of the Anvil Java modules. Run it with ../gradlew -p natives.
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+    }
+}
+
+rootProject.name = 'anvil-natives'

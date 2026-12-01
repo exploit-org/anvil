@@ -1,0 +1,216 @@
+name: Natives
+
+# Builds, tests and packages org.exploit.anvil:natives-{gmp,secp256k1,sodium}.
+# Every run builds all platforms, runs the upstream test suites, verifies the
+# binaries, packages them and runs the Anvil test suite against the packages
+# on each platform. Publication happens only from a manual run with
+# publish=true, behind the maven-central environment.
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Upload the signed bundle to Maven Central Portal (USER_MANAGED)
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - natives/**
+      - '**/bindings/**'
+      - .github/workflows/natives.yml
+  push:
+    branches: [ main ]
+    paths:
+      - natives/**
+      - '**/bindings/**'
+      - .github/workflows/natives.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bindings:
+    name: Bindings match pinned headers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Regenerate and compare
+        run: natives/generate-bindings.sh --check
+
+  build:
+    name: Build ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux-amd64,   runner: ubuntu-24.04 }
+          - { platform: linux-aarch64, runner: ubuntu-24.04-arm }
+          - { platform: macos-aarch64, runner: macos-15 }
+          # Cross-built on Apple silicon; upstream tests run under Rosetta.
+          - { platform: macos-amd64,   runner: macos-15 }
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rosetta
+        if: matrix.platform == 'macos-amd64'
+        run: arch -x86_64 /usr/bin/true 2>/dev/null || softwareupdate --install-rosetta --agree-to-license
+
+      - name: Build, test and verify (Linux)
+        if: startsWith(matrix.platform, 'linux-')
+        run: natives/build-linux-in-docker.sh ${{ matrix.platform }}
+
+      - name: Build, test and verify (macOS)
+        if: startsWith(matrix.platform, 'macos-')
+        run: natives/build-natives.sh build ${{ matrix.platform }}
+
+      - name: Upload staged binaries
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: natives-stage-${{ matrix.platform }}
+          path: natives/build/stage/${{ matrix.platform }}
+          if-no-files-found: error
+          retention-days: 30
+
+  package:
+    name: Package
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Download staged binaries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: natives-stage-*
+          path: natives/build/stage-download
+
+      - name: Arrange staged binaries
+        run: |
+          for dir in natives/build/stage-download/natives-stage-*; do
+            platform="${dir##*/natives-stage-}"
+            mkdir -p natives/build/stage
+            mv "${dir}" "natives/build/stage/${platform}"
+          done
+
+      - name: Fetch and authenticate sources
+        run: natives/build-natives.sh fetch
+
+      - name: Verify and package
+        run: ./gradlew -p natives check publishAllToStagingRepository --no-daemon --console=plain
+
+      - name: Upload staging repository
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: natives-staging-repository
+          path: natives/build/gradle/repos/staging
+          if-no-files-found: error
+          retention-days: 30
+
+  anvil-tests:
+    name: Anvil tests on ${{ matrix.platform }}
+    needs: package
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux-amd64,   runner: ubuntu-24.04 }
+          - { platform: linux-aarch64, runner: ubuntu-24.04-arm }
+          - { platform: macos-aarch64, runner: macos-15 }
+          - { platform: macos-amd64,   runner: macos-15-intel }
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+
+      - name: Download staging repository
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: natives-staging-repository
+          path: natives/build/gradle/repos/staging
+
+      - name: Run Anvil tests against the packaged natives
+        run: >
+          ./gradlew test --no-daemon --continue --console=plain
+          -PanvilNativesRepo=natives/build/gradle/repos/staging
+
+  publish:
+    name: Publish to Maven Central Portal
+    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    needs: [ build, anvil-tests ]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: maven-central
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Download staged binaries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: natives-stage-*
+          path: natives/build/stage-download
+
+      - name: Arrange staged binaries
+        run: |
+          for dir in natives/build/stage-download/natives-stage-*; do
+            platform="${dir##*/natives-stage-}"
+            mkdir -p natives/build/stage
+            mv "${dir}" "natives/build/stage/${platform}"
+          done
+
+      - name: Fetch and authenticate sources
+        run: natives/build-natives.sh fetch
+
+      - name: Sign and upload bundle
+        env:
+          ORG_GRADLE_PROJECT_signingKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingPassword: ${{ secrets.SIGNING_PASSWORD }}
+          ORG_GRADLE_PROJECT_centralMavenToken: ${{ secrets.CENTRAL_MAVEN_TOKEN }}
+        run: ./gradlew -p natives publishAllToMavenCentralPortal --no-daemon --console=plain

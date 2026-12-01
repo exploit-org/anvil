@@ -1,0 +1,475 @@
+import java.security.MessageDigest
+
+// Packages and publishes the native libraries staged by build-natives.sh.
+// Nothing is compiled here: this build verifies the staged binaries against
+// libraries.properties, then wraps them into one artifact per library.
+//
+//   org.exploit.anvil:natives-gmp        LGPL-3.0-or-later OR GPL-2.0-or-later
+//   org.exploit.anvil:natives-secp256k1  MIT
+//   org.exploit.anvil:natives-sodium     ISC
+//
+// Each artifact has a main jar with every platform, one jar per platform
+// (classifier = platform), a sources jar with the exact upstream archive and
+// build scripts, and a javadoc jar with the notices. See README.md.
+
+plugins {
+    id 'base'
+    id 'maven-publish'
+    id 'signing'
+    id 'tech.yanand.maven-central-publish' version '1.2.0'
+}
+
+group = 'org.exploit.anvil'
+version = findProperty('nativesVersion') ?: '1.0.0'
+
+// build-natives.sh owns natives/build/{sources,stage,work}; keep Gradle's own
+// outputs apart so `clean` never removes staged binaries.
+layout.buildDirectory = file('build/gradle')
+
+def stageDir = file('build/stage')
+def sourcesDir = file('build/sources')
+
+def pinned = new Properties()
+file('libraries.properties').withInputStream { pinned.load(it) }
+
+def allPlatforms = [
+        'linux-amd64'  : 'so',
+        'linux-aarch64': 'so',
+        'macos-aarch64': 'dylib',
+        'macos-amd64'  : 'dylib'
+]
+
+// -PnativesPlatforms=macos-aarch64 packages a subset for local testing only;
+// release tasks refuse to run unless every platform is present.
+def requestedPlatforms = findProperty('nativesPlatforms')?.toString()?.split(',')*.trim()
+def platforms = requestedPlatforms ? allPlatforms.subMap(requestedPlatforms) : allPlatforms
+if (requestedPlatforms && platforms.size() != requestedPlatforms.size()) {
+    throw new GradleException("Unknown platform in nativesPlatforms=${requestedPlatforms}; expected ${allPlatforms.keySet()}")
+}
+def completeRelease = platforms.keySet() == allPlatforms.keySet()
+
+def libraries = [
+        gmp      : [
+                key        : 'GMP',
+                title      : 'GNU MP (GMP)',
+                upstream   : 'https://gmplib.org/',
+                description: 'GMP shared libraries used by Anvil BigInt, for Linux and macOS on x86-64 and AArch64.',
+                licenses   : [
+                        [name    : 'GNU Lesser General Public License v3.0 or later',
+                         url     : 'https://www.gnu.org/licenses/lgpl-3.0.txt',
+                         comments: 'GMP is dual-licensed: LGPL-3.0-or-later OR GPL-2.0-or-later, at your option.'],
+                        [name    : 'GNU General Public License v2.0 or later',
+                         url     : 'https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt',
+                         comments: 'GMP is dual-licensed: LGPL-3.0-or-later OR GPL-2.0-or-later, at your option.']
+                ],
+                spdx       : 'LGPL-3.0-or-later OR GPL-2.0-or-later',
+                licenseText: 'COPYING.LESSERv3 with COPYINGv3 (LGPLv3), or COPYINGv2 (GPLv2)'
+        ],
+        secp256k1: [
+                key        : 'SECP256K1',
+                title      : 'libsecp256k1',
+                upstream   : 'https://github.com/bitcoin-core/secp256k1',
+                description: 'libsecp256k1 shared libraries used by Anvil ECC secp256k1, for Linux and macOS on x86-64 and AArch64.',
+                licenses   : [
+                        [name: 'MIT License', url: 'https://opensource.org/license/mit']
+                ],
+                spdx       : 'MIT',
+                licenseText: 'COPYING'
+        ],
+        sodium   : [
+                key        : 'SODIUM',
+                title      : 'libsodium',
+                upstream   : 'https://libsodium.org/',
+                description: 'libsodium shared libraries used by Anvil Ed25519 and XChaCha20-Poly1305, for Linux and macOS on x86-64 and AArch64.',
+                licenses   : [
+                        [name: 'ISC License', url: 'https://opensource.org/license/isc-license-txt']
+                ],
+                spdx       : 'ISC',
+                licenseText: 'LICENSE'
+        ]
+]
+
+def sha256 = { File file ->
+    MessageDigest.getInstance('SHA-256').digest(file.bytes).encodeHex().toString()
+}
+
+def pinnedValue = { String lib, String suffix ->
+    def value = pinned.getProperty("${libraries[lib].key}_${suffix}")
+    if (!value) {
+        throw new GradleException("libraries.properties has no ${libraries[lib].key}_${suffix}")
+    }
+    return value
+}
+
+def upstreamArchive = { String lib -> new File(sourcesDir, pinnedValue(lib, 'ARCHIVE')) }
+
+// ---------------------------------------------------------------------------
+// Verification of what build-natives.sh staged
+
+def verifyStagedNatives = tasks.register('verifyStagedNatives') {
+    group = 'verification'
+    description = 'Checks staged binaries, BUILDINFO files, licenses and source archives against libraries.properties.'
+
+    inputs.file('libraries.properties')
+    platforms.keySet().each { inputs.dir(new File(stageDir, it)).optional() }
+    inputs.files(libraries.keySet().collect { upstreamArchive(it) }).optional()
+
+    doLast {
+        def problems = []
+
+        libraries.each { lib, meta ->
+            def archive = upstreamArchive(lib)
+            if (!archive.file) {
+                problems << "${archive.name} is missing; run ./build-natives.sh fetch"
+            } else if (sha256(archive) != pinnedValue(lib, 'SHA256')) {
+                problems << "${archive.name} does not match its pinned SHA-256"
+            }
+
+            def licenseDigests = [:]
+            platforms.each { platform, ext ->
+                def dir = new File(stageDir, platform)
+                def binary = new File(dir, "lib${lib}.${ext}")
+                def info = new File(dir, "BUILDINFO-${lib}.properties")
+                def licenses = new File(dir, "licenses/${lib}")
+
+                if (!binary.file || !info.file || !licenses.directory) {
+                    problems << "${platform}: ${lib} is not staged; run the ${platform} build"
+                    return
+                }
+
+                def buildInfo = new Properties()
+                info.withInputStream { buildInfo.load(it) }
+                def expected = [
+                        'library'      : lib,
+                        'platform'     : platform,
+                        'version'      : pinnedValue(lib, 'VERSION'),
+                        'source.sha256': pinnedValue(lib, 'SHA256'),
+                        'binary.sha256': sha256(binary)
+                ]
+                expected.each { name, value ->
+                    if (buildInfo.getProperty(name) != value) {
+                        problems << "${platform}: ${info.name} has ${name}=${buildInfo.getProperty(name)}, expected ${value}"
+                    }
+                }
+
+                licenseDigests[platform] = licenses.listFiles().sort { it.name }
+                        .collect { "${it.name}:${sha256(it)}" }.join(',')
+            }
+
+            if (licenseDigests.values().toSet().size() > 1) {
+                problems << "${lib}: license files differ between platforms ${licenseDigests.keySet()}"
+            }
+        }
+
+        if (problems) {
+            throw new GradleException("Staged natives are not consistent:\n  " + problems.join('\n  '))
+        }
+    }
+}
+
+tasks.named('check') {
+    dependsOn verifyStagedNatives
+}
+
+def validateCompleteRelease = tasks.register('validateCompleteRelease') {
+    group = 'verification'
+    description = 'Fails unless every supported platform is packaged.'
+
+    doLast {
+        if (!completeRelease) {
+            throw new GradleException("A release needs every platform ${allPlatforms.keySet()}; " +
+                    "nativesPlatforms limits this build to ${platforms.keySet()}.")
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Notices
+
+def noticeText = { String lib ->
+    def meta = libraries[lib]
+    def v = pinnedValue(lib, 'VERSION')
+    def text = """\
+        Anvil natives: ${meta.title} ${v}
+
+        This artifact contains shared library builds of ${meta.title} ${v},
+        compiled from the unmodified upstream release. It contains no Anvil code.
+
+          Upstream:  ${meta.upstream}
+          License:   ${meta.spdx}
+          Texts:     META-INF/licenses/${lib}/ (${meta.licenseText})
+
+        The license applies to these binaries only; Anvil itself is licensed under
+        the Apache License 2.0.
+
+        Corresponding source: the -sources.jar published with this artifact holds the
+        exact upstream archive and the scripts that built these binaries.
+
+          Archive:   ${pinnedValue(lib, 'ARCHIVE')}
+          SHA-256:   ${pinnedValue(lib, 'SHA256')}
+          Origin:    ${pinnedValue(lib, 'URL')}
+
+        The configuration, compiler and upstream tests of each binary are recorded in
+        META-INF/natives/${lib}/BUILDINFO-<platform>.properties.
+        """.stripIndent()
+
+    if (lib == 'gmp') {
+        text += """
+        Replacing GMP: Anvil loads libgmp at run time as a separate shared library and
+        never links it statically. To use a different or modified GMP, remove this
+        artifact from the class path and make your libgmp loadable through
+        java.library.path or the system library path: Anvil then falls back to
+        System.loadLibrary("gmp").
+        """.stripIndent()
+    }
+    return text
+}
+
+def generateNotices = tasks.register('generateNotices') {
+    description = 'Writes the NOTICE file of each native artifact.'
+
+    def outputDir = layout.buildDirectory.dir('notices')
+    def texts = libraries.keySet().collectEntries { [(it): noticeText(it)] }
+    inputs.property('texts', texts)
+    outputs.dir(outputDir)
+
+    doLast {
+        texts.each { lib, text ->
+            def file = outputDir.get().file("${lib}/NOTICE").asFile
+            file.parentFile.mkdirs()
+            file.text = text
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Jars
+
+def configureNativeJar = { Jar jar, String lib, Map<String, String> jarPlatforms ->
+    jar.dependsOn(verifyStagedNatives, generateNotices)
+    jar.group = 'build'
+    jar.archiveBaseName.set("natives-${lib}")
+    jar.destinationDirectory.set(layout.buildDirectory.dir('libs'))
+    jar.preserveFileTimestamps = false
+    jar.reproducibleFileOrder = true
+
+    jarPlatforms.each { platform, ext ->
+        jar.from(new File(stageDir, platform)) {
+            include "lib${lib}.${ext}"
+            into "natives/${platform}"
+        }
+        jar.from(new File(stageDir, platform)) {
+            include "BUILDINFO-${lib}.properties"
+            into "META-INF/natives/${lib}"
+            rename { "BUILDINFO-${platform}.properties" }
+        }
+    }
+
+    // verifyStagedNatives guarantees identical license files on every platform.
+    jar.from(new File(stageDir, "${jarPlatforms.keySet().first()}/licenses/${lib}")) {
+        into "META-INF/licenses/${lib}"
+    }
+    jar.from(layout.buildDirectory.dir("notices/${lib}")) {
+        into 'META-INF'
+    }
+
+    jar.manifest.attributes(
+            'Automatic-Module-Name': "org.exploit.anvil.natives.${lib}",
+            'Implementation-Title': "natives-${lib}",
+            'Implementation-Version': project.version,
+            'Bundle-License': libraries[lib].spdx,
+            'Native-Library-Version': pinnedValue(lib, 'VERSION'),
+            'Native-Platforms': jarPlatforms.keySet().join(',')
+    )
+}
+
+def taskSuffix = { String text -> text.split('-').collect { it.capitalize() }.join() }
+
+def nativeArtifacts = [:]
+
+libraries.keySet().each { lib ->
+    def mainJar = tasks.register("${lib}Jar", Jar) {
+        description = "Assembles natives-${lib} with every packaged platform."
+        configureNativeJar(it, lib, platforms)
+    }
+
+    def platformJars = platforms.collect { platform, ext ->
+        tasks.register("${lib}${taskSuffix(platform)}Jar", Jar) {
+            description = "Assembles natives-${lib} for ${platform}."
+            configureNativeJar(it, lib, [(platform): ext])
+            archiveClassifier.set(platform)
+        }
+    }
+
+    def sourcesJar = tasks.register("${lib}SourcesJar", Jar) {
+        description = "Assembles the corresponding source of natives-${lib}."
+        dependsOn verifyStagedNatives, generateNotices
+        group = 'build'
+        archiveBaseName.set("natives-${lib}")
+        archiveClassifier.set('sources')
+        destinationDirectory.set(layout.buildDirectory.dir('libs'))
+        preserveFileTimestamps = false
+        reproducibleFileOrder = true
+
+        from(upstreamArchive(lib))
+        from(projectDir) {
+            include 'build-natives.sh', 'build-linux-in-docker.sh', 'libraries.properties', 'README.md'
+            into 'build-scripts'
+        }
+        from(new File(stageDir, "${platforms.keySet().first()}/licenses/${lib}")) {
+            into "META-INF/licenses/${lib}"
+        }
+        from(layout.buildDirectory.dir("notices/${lib}")) {
+            into 'META-INF'
+        }
+    }
+
+    // Maven Central requires a javadoc jar; there is no Java API, so it
+    // carries the notice and the usage documentation.
+    def javadocJar = tasks.register("${lib}JavadocJar", Jar) {
+        description = "Assembles the documentation jar of natives-${lib}."
+        dependsOn generateNotices
+        group = 'build'
+        archiveBaseName.set("natives-${lib}")
+        archiveClassifier.set('javadoc')
+        destinationDirectory.set(layout.buildDirectory.dir('libs'))
+        preserveFileTimestamps = false
+        reproducibleFileOrder = true
+
+        from(projectDir) { include 'README.md' }
+        from(layout.buildDirectory.dir("notices/${lib}"))
+    }
+
+    nativeArtifacts[lib] = [mainJar] + platformJars + [sourcesJar, javadocJar]
+}
+
+tasks.named('assemble') {
+    dependsOn nativeArtifacts.values().flatten()
+}
+
+// ---------------------------------------------------------------------------
+// Publication
+
+publishing {
+    publications {
+        libraries.each { lib, meta ->
+            create(lib, MavenPublication) {
+                artifactId = "natives-${lib}"
+                nativeArtifacts[lib].each { artifact(it) }
+
+                pom {
+                    packaging = 'jar'
+                    name = "Anvil Natives: ${meta.title}"
+                    description = meta.description
+                    url = findProperty('pomUrl') ?: 'https://github.com/exploit-org/anvil'
+
+                    licenses {
+                        meta.licenses.each { entry ->
+                            license {
+                                name = entry.name
+                                url = entry.url
+                                distribution = 'repo'
+                                if (entry.comments) {
+                                    comments = entry.comments
+                                }
+                            }
+                        }
+                    }
+
+                    developers {
+                        developer {
+                            id = findProperty('pomDeveloperId') ?: 'xlloit'
+                            name = findProperty('pomDeveloperName') ?: 'xlloit'
+                            email = findProperty('pomDeveloperEmail') ?: 'contact@exploit.org'
+                        }
+                    }
+
+                    scm {
+                        connection = findProperty('pomScmConnection') ?: 'scm:git:https://github.com/exploit-org/anvil.git'
+                        developerConnection = findProperty('pomScmDeveloperConnection') ?: 'scm:git:ssh://github.com/exploit-org/anvil.git'
+                        url = findProperty('pomScmUrl') ?: 'https://github.com/exploit-org/anvil'
+                    }
+                }
+            }
+        }
+    }
+
+    repositories {
+        maven {
+            name = 'CentralBundle'
+            url = layout.buildDirectory.dir('repos/central-bundles')
+        }
+        // Unsigned local repository for testing Anvil against fresh builds:
+        // ./gradlew test -PanvilNativesRepo=natives/build/gradle/repos/staging
+        maven {
+            name = 'Staging'
+            url = layout.buildDirectory.dir('repos/staging')
+        }
+    }
+}
+
+def releaseTaskNames = [
+        'publishAllPublicationsToCentralBundleRepository',
+        'zipBundleForUpload',
+        'publishToMavenCentralPortal'
+]
+
+signing {
+    def signingKey = findProperty('signingKey')
+    if (signingKey) {
+        def decodedSigningKey = new String(Base64.mimeDecoder.decode(signingKey.toString()), 'UTF-8')
+        if (!decodedSigningKey.startsWith('-----BEGIN PGP PRIVATE KEY BLOCK-----')) {
+            throw new GradleException('signingKey is not base64 of an armored private key')
+        }
+        useInMemoryPgpKeys(decodedSigningKey, findProperty('signingPassword')?.toString())
+    }
+
+    // Only release tasks demand signatures; the staging repository and Maven
+    // Local stay usable without a key.
+    required = {
+        gradle.taskGraph.allTasks.any { task ->
+            task.name in releaseTaskNames || task.name.endsWith('ToCentralBundleRepository') ||
+                    task.name.toLowerCase(Locale.ROOT).startsWith('sign')
+        }
+    }
+
+    sign publishing.publications
+}
+
+mavenCentral {
+    repoDir = layout.buildDirectory.dir('repos/central-bundles')
+    authToken = providers.gradleProperty('centralMavenToken')
+    publishingType = 'USER_MANAGED'
+}
+
+tasks.matching { it.name in releaseTaskNames || it.name.endsWith('ToCentralBundleRepository') }.configureEach {
+    dependsOn validateCompleteRelease, verifyStagedNatives
+}
+
+tasks.register('publishAllToCentralBundle') {
+    group = 'publishing'
+    description = 'Signs every native publication into build/gradle/repos/central-bundles.'
+    dependsOn 'publishAllPublicationsToCentralBundleRepository'
+}
+
+tasks.named('zipBundleForUpload') {
+    dependsOn 'publishAllToCentralBundle'
+}
+
+tasks.register('publishAllToMavenCentralPortal') {
+    group = 'publishing'
+    description = 'Uploads the signed native bundle to Maven Central Portal.'
+    dependsOn 'publishToMavenCentralPortal'
+}
+
+tasks.register('publishAllToStagingRepository') {
+    group = 'publishing'
+    description = 'Publishes unsigned native artifacts into build/gradle/repos/staging for local testing.'
+    dependsOn 'publishAllPublicationsToStagingRepository'
+}
+
+tasks.register('publishAllToMavenLocal') {
+    group = 'publishing'
+    description = 'Publishes the native artifacts to the local Maven repository.'
+    dependsOn 'publishToMavenLocal'
+}
