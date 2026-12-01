@@ -425,11 +425,11 @@ signing {
     }
 
     // Only release tasks demand signatures; the staging repository and Maven
-    // Local stay usable without a key.
+    // Local stay usable without a key. The sign*Publication tasks are in every
+    // publishing graph, so they must not make signing required on their own.
     required = {
         gradle.taskGraph.allTasks.any { task ->
-            task.name in releaseTaskNames || task.name.endsWith('ToCentralBundleRepository') ||
-                    task.name.toLowerCase(Locale.ROOT).startsWith('sign')
+            task.name in releaseTaskNames || task.name.endsWith('ToCentralBundleRepository')
         }
     }
 
