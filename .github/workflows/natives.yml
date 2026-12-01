@@ -3,16 +3,12 @@ name: Natives
 # Builds, tests and packages org.exploit.anvil:natives-{gmp,secp256k1,sodium}.
 # Every run builds all platforms, runs the upstream test suites, verifies the
 # binaries, packages them and runs the Anvil test suite against the packages
-# on each platform. Publication happens only from a manual run with
-# publish=true, behind the maven-central environment.
+# on each platform. The workflow holds no signing key and never publishes:
+# releases are signed and uploaded locally from the staged binaries of a run
+# (see natives/README.md, "Publishing").
 
 on:
   workflow_dispatch:
-    inputs:
-      publish:
-        description: Upload the signed bundle to Maven Central Portal (USER_MANAGED)
-        type: boolean
-        default: false
   pull_request:
     paths:
       - natives/**
@@ -170,47 +166,3 @@ jobs:
         run: >
           ./gradlew test --no-daemon --continue --console=plain
           -PanvilNativesRepo=natives/build/gradle/repos/staging
-
-  publish:
-    name: Publish to Maven Central Portal
-    if: github.event_name == 'workflow_dispatch' && inputs.publish
-    needs: [ build, anvil-tests ]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    environment: maven-central
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up Java
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '25'
-
-      - name: Download staged binaries
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: natives-stage-*
-          path: natives/build/stage-download
-
-      - name: Arrange staged binaries
-        run: |
-          for dir in natives/build/stage-download/natives-stage-*; do
-            platform="${dir##*/natives-stage-}"
-            mkdir -p natives/build/stage
-            mv "${dir}" "natives/build/stage/${platform}"
-          done
-
-      - name: Fetch and authenticate sources
-        run: natives/build-natives.sh fetch
-
-      - name: Sign and upload bundle
-        env:
-          ORG_GRADLE_PROJECT_signingKey: ${{ secrets.SIGNING_KEY }}
-          ORG_GRADLE_PROJECT_signingPassword: ${{ secrets.SIGNING_PASSWORD }}
-          ORG_GRADLE_PROJECT_centralMavenToken: ${{ secrets.CENTRAL_MAVEN_TOKEN }}
-        run: ./gradlew -p natives publishAllToMavenCentralPortal --no-daemon --console=plain

@@ -190,21 +190,34 @@ separated) to the first command. Release tasks refuse partial builds.
 
 ## Publishing
 
-The usual path is the `Natives` workflow with `publish=true`. It needs the
-`maven-central` environment with the `SIGNING_KEY` (base64 of the armored
-private key), `SIGNING_PASSWORD` and `CENTRAL_MAVEN_TOKEN` secrets. The upload
-is `USER_MANAGED`: release it in the Central Portal after checking it.
+Releases are signed and uploaded from a local machine; the signing key never
+goes to CI. The `Natives` workflow builds and checks the binaries, and its
+`natives-stage-<platform>` artifacts are what gets published.
 
-From a machine that holds all four staged platforms and the signing properties
-in `~/.gradle/gradle.properties`:
+1. Pick a green `Natives` run of the commit to release and download its four
+   `natives-stage-<platform>` artifacts (the web UI, or
+   `gh run download <run-id> --pattern 'natives-stage-*' --dir natives/build/stage-download`).
+2. Move each into `natives/build/stage/<platform>/`, so that for example
+   `natives/build/stage/linux-amd64/libgmp.so` exists.
+3. Fetch the sources, then check and inspect the signed bundle:
 
-```bash
-./gradlew -p natives zipBundleForUpload
-```
+   ```bash
+   natives/build-natives.sh fetch
+   ```
 
-```bash
-./gradlew -p natives publishAllToMavenCentralPortal
-```
+   ```bash
+   ./gradlew -p natives check zipBundleForUpload
+   ```
+
+4. Upload it:
+
+   ```bash
+   ./gradlew -p natives publishAllToMavenCentralPortal
+   ```
+
+Signing and upload read `signingKey`, `signingPassword` and
+`centralMavenToken` from `~/.gradle/gradle.properties`. The upload is
+`USER_MANAGED`: release it in the Central Portal after checking it.
 
 A published version cannot be replaced. Bump `nativesVersion` (default in
 `build.gradle`, or `-PnativesVersion=`) for any change, and `anvilNativesVersion`
