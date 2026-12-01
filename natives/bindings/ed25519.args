@@ -1,0 +1,16 @@
+# jextract arguments for ecc-ed25519: org.exploit.sodium.bindings.ed25519_only_h
+# Header: sodium.h from the pinned libsodium release. Only what Anvil calls is
+# listed; sodium_init is also used directly by TKeeper.
+
+--target-package org.exploit.sodium.bindings
+--header-class-name ed25519_only_h
+
+--include-function sodium_init
+--include-function crypto_core_ed25519_is_valid_point
+--include-function crypto_core_ed25519_add
+--include-function crypto_core_ed25519_sub
+--include-function crypto_scalarmult_ed25519_noclamp
+--include-function crypto_scalarmult_ed25519_base_noclamp
+--include-function crypto_sign_ed25519_seed_keypair
+--include-function crypto_sign_ed25519_detached
+--include-function crypto_sign_ed25519_verify_detached

@@ -1,0 +1,57 @@
+# jextract arguments for ecc-secp256k1: org.exploit.ecc.secp256k1.bindings.secp256k1_all_h
+# Header: secp256k1_all.h (this directory) over the pinned libsecp256k1 release.
+# Only what Anvil calls is listed.
+
+--target-package org.exploit.ecc.secp256k1.bindings
+--header-class-name secp256k1_all_h
+
+--include-constant SECP256K1_FLAGS_TYPE_CONTEXT
+--include-constant SECP256K1_FLAGS_TYPE_COMPRESSION
+--include-constant SECP256K1_FLAGS_BIT_CONTEXT_VERIFY
+--include-constant SECP256K1_FLAGS_BIT_CONTEXT_SIGN
+--include-constant SECP256K1_FLAGS_BIT_COMPRESSION
+--include-constant SECP256K1_CONTEXT_NONE
+--include-constant SECP256K1_CONTEXT_VERIFY
+--include-constant SECP256K1_CONTEXT_SIGN
+--include-constant SECP256K1_EC_COMPRESSED
+--include-constant SECP256K1_EC_UNCOMPRESSED
+
+--include-struct secp256k1_pubkey
+--include-struct secp256k1_ecdsa_signature
+--include-struct secp256k1_ecdsa_recoverable_signature
+--include-struct secp256k1_xonly_pubkey
+--include-struct secp256k1_keypair
+
+# secp256k1.h
+--include-function secp256k1_context_create
+--include-function secp256k1_context_destroy
+--include-function secp256k1_context_randomize
+--include-function secp256k1_ec_seckey_verify
+--include-function secp256k1_ec_pubkey_create
+--include-function secp256k1_ec_pubkey_parse
+--include-function secp256k1_ec_pubkey_serialize
+--include-function secp256k1_ec_pubkey_negate
+--include-function secp256k1_ec_pubkey_combine
+--include-function secp256k1_ec_pubkey_tweak_mul
+--include-function secp256k1_ecdsa_signature_parse_compact
+--include-function secp256k1_ecdsa_signature_serialize_compact
+--include-function secp256k1_ecdsa_verify
+
+# secp256k1_recovery.h
+--include-function secp256k1_ecdsa_recoverable_signature_parse_compact
+--include-function secp256k1_ecdsa_recoverable_signature_serialize_compact
+--include-function secp256k1_ecdsa_sign_recoverable
+--include-function secp256k1_ecdsa_recover
+
+# secp256k1_extrakeys.h
+--include-function secp256k1_xonly_pubkey_parse
+--include-function secp256k1_xonly_pubkey_serialize
+--include-function secp256k1_xonly_pubkey_from_pubkey
+--include-function secp256k1_xonly_pubkey_tweak_add
+--include-function secp256k1_keypair_create
+--include-function secp256k1_keypair_xonly_pub
+--include-function secp256k1_keypair_xonly_tweak_add
+
+# secp256k1_schnorrsig.h
+--include-function secp256k1_schnorrsig_sign32
+--include-function secp256k1_schnorrsig_verify

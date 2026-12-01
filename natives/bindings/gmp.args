@@ -1,0 +1,70 @@
+# jextract arguments for bigint: org.exploit.bigint.gmp.bindings.gmp_h
+# Header: gmp.h from the pinned GMP release. Only what Anvil calls is listed.
+
+--target-package org.exploit.bigint.gmp.bindings
+--header-class-name gmp_h
+
+--include-constant GMP_LIMB_BITS
+--include-constant GMP_NUMB_BITS
+
+--include-typedef __mpz_struct
+--include-typedef size_t
+
+--include-function __gmpn_add_n
+--include-function __gmpn_cnd_add_n
+--include-function __gmpn_cnd_swap
+--include-function __gmpn_sec_add_1
+--include-function __gmpn_sec_add_1_itch
+--include-function __gmpn_sec_div_r
+--include-function __gmpn_sec_div_r_itch
+--include-function __gmpn_sec_invert
+--include-function __gmpn_sec_invert_itch
+--include-function __gmpn_sec_mul
+--include-function __gmpn_sec_mul_itch
+--include-function __gmpn_sec_powm
+--include-function __gmpn_sec_powm_itch
+--include-function __gmpn_sec_sub_1
+--include-function __gmpn_sec_sub_1_itch
+--include-function __gmpn_sub_n
+
+--include-function __gmpz_abs
+--include-function __gmpz_add
+--include-function __gmpz_add_ui
+--include-function __gmpz_and
+--include-function __gmpz_clear
+--include-function __gmpz_cmp
+--include-function __gmpz_cmp_si
+--include-function __gmpz_cmpabs
+--include-function __gmpz_export
+--include-function __gmpz_fdiv_q_2exp
+--include-function __gmpz_gcd
+--include-function __gmpz_get_str
+--include-function __gmpz_import
+--include-function __gmpz_init
+--include-function __gmpz_init2
+--include-function __gmpz_invert
+--include-function __gmpz_jacobi
+--include-function __gmpz_limbs_read
+--include-function __gmpz_mod
+--include-function __gmpz_mul
+--include-function __gmpz_mul_2exp
+--include-function __gmpz_neg
+--include-function __gmpz_nextprime
+--include-function __gmpz_pow_ui
+--include-function __gmpz_powm
+--include-function __gmpz_powm_sec
+--include-function __gmpz_powm_ui
+--include-function __gmpz_probab_prime_p
+--include-function __gmpz_realloc2
+--include-function __gmpz_roinit_n
+--include-function __gmpz_set
+--include-function __gmpz_set_si
+--include-function __gmpz_set_str
+--include-function __gmpz_set_ui
+--include-function __gmpz_setbit
+--include-function __gmpz_sizeinbase
+--include-function __gmpz_sub
+--include-function __gmpz_sub_ui
+--include-function __gmpz_tdiv_q
+--include-function __gmpz_tdiv_r
+--include-function __gmpz_tstbit

@@ -1,0 +1,13 @@
+# jextract arguments for xchacha20-poly1305: org.exploit.sodium.bindings.xchacha20poly1305_h
+# Header: sodium.h from the pinned libsodium release. Only what Anvil calls is
+# listed; sodium_init is also used directly by TKeeper.
+
+--target-package org.exploit.sodium.bindings
+--header-class-name xchacha20poly1305_h
+
+--include-function sodium_init
+--include-function crypto_aead_xchacha20poly1305_ietf_keybytes
+--include-function crypto_aead_xchacha20poly1305_ietf_npubbytes
+--include-function crypto_aead_xchacha20poly1305_ietf_abytes
+--include-function crypto_aead_xchacha20poly1305_ietf_encrypt
+--include-function crypto_aead_xchacha20poly1305_ietf_decrypt
