@@ -229,8 +229,8 @@ in the root `build.gradle` to match.
    upstream key (GMP: GPG `.sig`; libsodium: minisign; libsecp256k1: the signed
    git tag, then check that the GitHub archive equals the tag tree).
 2. Read the upstream changelog for removed symbols or changed defaults.
-3. Update version, archive, URL and SHA-256 in `libraries.properties`, and the
-   provenance comment at its top.
+3. Update version, archive, URL, mirrors and SHA-256 in `libraries.properties`,
+   and the provenance comment at its top.
 4. Regenerate the bindings with `natives/generate-bindings.sh` and review the diff.
 5. Build every platform, run the Anvil tests against the result, bump
    `nativesVersion`, publish.
@@ -242,6 +242,7 @@ update them the same deliberate way.
 
 | Symptom | Where to look |
 | --- | --- |
+| `every download source failed` | The upstream site and every mirror in `libraries.properties` were unreachable (gmplib.org has repeatedly timed out from GitHub runners). Retry, or add another mirror; its archive must still match the pinned SHA-256. |
 | `SHA-256 ... does not match pinned` | The download differs from the authenticated archive. Do not update the hash without verifying the upstream signature. |
 | `missing exported symbols` | A module flag was dropped or upstream removed a function that a binding lists. Check the build flags in `build-natives.sh` and the `bindings/*.args` entry, then regenerate the bindings. |
 | `committed bindings differ` | A binding was edited by hand, an `.args` file or a pinned version changed without regenerating. Run `natives/generate-bindings.sh` and commit the result. |

@@ -46,6 +46,8 @@ prop() {
     printf '%s' "${value}"
 }
 
+prop_optional() { sed -n "s/^$1=//p" "${PROPS}"; }
+
 upper() { printf '%s' "$1" | tr '[:lower:]' '[:upper:]'; }
 
 sha256_of() {
@@ -63,20 +65,35 @@ version_le() { [[ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -1)" == "$1" ]
 # ---------------------------------------------------------------------------
 # Sources
 
+# Downloads over HTTPS with retries. The integrity of the result rests on the
+# pinned SHA-256 alone, so any mirror serving the same bytes is acceptable.
+download() {
+    curl --fail --location --silent --show-error \
+        --proto '=https' --proto-redir '=https' --tlsv1.2 \
+        --connect-timeout 20 --retry 3 --retry-delay 5 --retry-connrefused \
+        -o "$2" "$1"
+}
+
 fetch_one() {
     local lib="$1" key archive url expected actual target
     key="$(upper "${lib}")"
     archive="$(prop "${key}_ARCHIVE")"
-    url="$(prop "${key}_URL")"
     expected="$(prop "${key}_SHA256")"
     target="${SOURCES_DIR}/${archive}"
 
     mkdir -p "${SOURCES_DIR}"
     if [[ ! -f "${target}" ]]; then
-        log "Downloading ${url}"
-        curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 \
-            -o "${target}.part" "${url}"
-        mv "${target}.part" "${target}"
+        # shellcheck disable=SC2046
+        for url in "$(prop "${key}_URL")" $(prop_optional "${key}_MIRRORS"); do
+            log "Downloading ${url}"
+            if download "${url}" "${target}.part"; then
+                mv "${target}.part" "${target}"
+                break
+            fi
+            rm -f "${target}.part"
+            log "Download failed: ${url}"
+        done
+        [[ -f "${target}" ]] || fail "${archive}: every download source failed"
     fi
 
     actual="$(sha256_of "${target}")"

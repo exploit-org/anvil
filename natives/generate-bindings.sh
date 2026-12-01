@@ -76,7 +76,10 @@ resolve_jextract() {
     if [[ ! -x "${dir}/bin/jextract" ]]; then
         mkdir -p "${WORK}"
         log "Downloading ${url}"
-        curl --fail --location --silent --show-error --proto '=https' --tlsv1.2 -o "${archive}" "${url}"
+        curl --fail --location --silent --show-error \
+            --proto '=https' --proto-redir '=https' --tlsv1.2 \
+            --connect-timeout 20 --retry 3 --retry-delay 5 --retry-connrefused \
+            -o "${archive}" "${url}"
         [[ "$(sha256_of "${archive}")" == "${expected}" ]] || {
             rm -f "${archive}"
             fail "${archive##*/} does not match the pinned SHA-256"
