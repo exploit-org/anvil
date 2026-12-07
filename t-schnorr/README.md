@@ -32,7 +32,7 @@ specific schemes live in the nested modules.
 
 ```groovy
 dependencies {
-    implementation platform("org.exploit.anvil:bom:0.4.1")
+    implementation platform("org.exploit.anvil:bom:0.5.0")
     implementation "org.exploit.anvil:t-schnorr"
     implementation "org.exploit.anvil:frost-secp256k1"
 }

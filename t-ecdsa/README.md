@@ -32,7 +32,7 @@ checks, partial signature calculation, and signature aggregation.
 
 ```groovy
 dependencies {
-    implementation platform("org.exploit.anvil:bom:0.4.1")
+    implementation platform("org.exploit.anvil:bom:0.5.0")
     implementation "org.exploit.anvil:t-ecdsa"
     implementation "org.exploit.anvil:ecc-secp256k1"
 }

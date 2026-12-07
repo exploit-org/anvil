@@ -75,7 +75,7 @@ Anvil supports four threshold protocols for custody, payments, and distributed s
 
 - **Dishonest majority not tolerated.** Security holds if strictly fewer than t participants are corrupted.
 - A corrupted coordinator (FROST) or a corrupted participant (GG20, ECIES) cannot compromise the signing or decryption key on their own.
-- The adversary is computationally bounded. FROST, GG20, and ECIES rely on discrete logarithm hardness. Threshold ML-DSA relies on module lattice assumptions documented in the [module security model](t-mldsa/SECURITY.md).
+- The adversary is computationally bounded. FROST, GG20, and ECIES rely on discrete logarithm hardness. In GG20, security of the Paillier computations additionally relies on the hardness of factoring. Threshold ML-DSA relies on module lattice assumptions documented in the [module security model](t-mldsa/SECURITY.md).
 - The adversary controls corrupted participants. They can collude and deviate from the protocol, including by sending malformed messages.
 
 ### 3.2 Network assumptions
@@ -111,6 +111,8 @@ Anvil supports four threshold protocols for custody, payments, and distributed s
 - **Attack (CVE-2023-33241).** A malicious participant constructs a Paillier modulus N with small prime factors. Through repeated MtA signing sessions, the attacker extracts other participants' key shares via CRT-based recovery. Full key extraction in as few as 16 signatures.
 - **Mitigation**
     - **Paillier-Blum Modulus Proof** validates N = p·q where p ≡ q ≡ 3 (mod 4), with Jacobi symbol verification J(w, N) = −1 (addresses CVE-2025-66016).
+        - 80 fourth-root rounds bound the Blum-structure soundness error by 2⁻⁸⁰, matching the common Π_mod parameter.
+        - The verifier rejects N with a prime factor below 2¹⁶. Each of the 8 N-th root rounds then fails a modulus with gcd(N, φ(N)) ≠ 1 with probability above 1 − 2⁻¹⁶, which bounds that error by 2⁻¹²⁸ (GRSB19).
     - **No Small Factors Proof** (CGGMP21 §C.5) proves p, q > 2²⁵⁶, parameterized with ℓ = 256 bits.
     - Both proofs verified before any MtA computation proceeds.
 - **Residual risk.** Negligible under Strong RSA assumption and correct proof verification.
@@ -211,7 +213,7 @@ Anvil supports four threshold protocols for custody, payments, and distributed s
 
 | Proof                                                | Purpose                                                      | Generator                          | Verifier                           | Security Property                                                         |
 |------------------------------------------------------|--------------------------------------------------------------|------------------------------------|------------------------------------|---------------------------------------------------------------------------|
-| Paillier-Blum Modulus (Π_{mod})                      | N is a Blum integer (p·q, both ≡ 3 mod 4)                    | `BiPrimeProver`                    | `BiPrimeVerifier`                  | Soundness: malicious prover cannot forge for composite N with > 2 factors |
+| Paillier-Blum Modulus (Π_{mod})                      | N = p·q with p ≡ q ≡ 3 (mod 4) and gcd(N, φ(N)) = 1           | `BiPrimeProver`                    | `BiPrimeVerifier`                  | Soundness error 2⁻⁸⁰ for the Blum structure and 2⁻¹²⁸ for gcd(N, φ(N)) = 1 |
 | No Small Factors (Π_{fac})                           | p, q have no small prime factors under CGGMP parameters      | `NoSmallFactorProver`              | `NoSmallFactorVerifier`            | Prevents BitForge-class key extraction via MtA                            |
 | Paillier Range Proof (Π_{range})                     | MtA plaintext witness is in the allowed protocol range       | `PaillierRangeProver`              | `PaillierRangeVerifier`            | Prevents over-sized MtA inputs; binds to exact ciphertext                 |
 | Paillier Respondent Proof (Π_{resp}) with EC binding | Correct MtA homomorphic evaluation and `b_j = dlog(W_j)`    | `PaillierRespondentProver`         | `PaillierRespondentVerifier`       | Prevents share substitution; binds ciphertext to EC public key            |
@@ -264,7 +266,7 @@ Anvil supports four threshold protocols for custody, payments, and distributed s
 |--------------------------------------|-----------------------------------------------------------|------------------------------------------------------------------|
 | Existential Unforgeability (EUF-CMA) | Adversary cannot forge signatures                         | < t participants corrupted; Paillier keys validated              |
 | Identifiable Abort                   | Misbehaving participant identified via share verification | All ZK proofs verified                                           |
-| UC Security                          | NOT provided (standalone model)                           | Sequential composition safe; parallel requires session isolation |
+| Security Model                       | Standalone; supports separating sessions by unique session ID contexts | Unique `additionalContext` per session                |
 
 ### 7.3 Threshold ECIES
 
@@ -276,7 +278,7 @@ Anvil supports four threshold protocols for custody, payments, and distributed s
 | Long-term Key Compromise      | Past ciphertexts remain safe only while fewer than t ECIES key shares are compromised | Threshold decryption key remains below threshold                   |
 
 
-## 8. Limitations and future work
+## 8. Limitations
 
-1. **GG20 UC security.** The security proof covers the standalone model. Migration to a CGGMP24-style UC-secure protocol is planned to support safe parallel execution.
-2. FROST, GG20, and Threshold ECIES rely on discrete logarithm hardness. Threshold ML-DSA produces standard ML-DSA signatures, and the proof for its distributed signing protocol uses a classical random oracle. [Threshold ML-DSA assumptions](t-mldsa/SECURITY.md#security-model)
+1. **GG20 security model.** GG20 is proven secure in the standalone model, although it supports separating sessions by unique session ID contexts.
+2. FROST, GG20, and Threshold ECIES rely on discrete logarithm hardness. In GG20, security of the Paillier computations additionally relies on the hardness of factoring.

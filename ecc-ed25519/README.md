@@ -29,7 +29,7 @@ operations, EdDSA signatures, and direct libsodium-backed Ed25519 operations.
 
 ```groovy
 dependencies {
-    implementation platform("org.exploit.anvil:bom:0.4.1")
+    implementation platform("org.exploit.anvil:bom:0.5.0")
     implementation "org.exploit.anvil:ecc-ed25519"
 }
 ```

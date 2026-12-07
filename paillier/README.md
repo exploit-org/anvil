@@ -31,7 +31,7 @@ tracking, MtA helper flows, and Paillier-related zero-knowledge proof types.
 
 ```groovy
 dependencies {
-    implementation platform("org.exploit.anvil:bom:0.4.1")
+    implementation platform("org.exploit.anvil:bom:0.5.0")
     implementation "org.exploit.anvil:paillier"
 }
 ```
@@ -78,6 +78,21 @@ computeBeta
 
 The proved respondent path is generic over `WeierstrassPointOps` and is used by
 threshold modules that bind the proof to elliptic-curve values.
+
+## Paillier-Blum modulus proof
+
+`BiPrimeProver` and `BiPrimeVerifier` prove that `N = p*q` with
+`p = q = 3 (mod 4)` and `gcd(N, phi(N)) = 1`. The proof has two parts:
+
+- `blumRounds` fourth-root rounds (`xs`, `aBits`, `bBits`) prove the Blum
+  structure with soundness error `2^-blumRounds`. The default is 80.
+- `BiPrimeProofSupport.NTH_ROOT_ROUNDS` = 8 N-th root rounds (`zs`) prove
+  `gcd(N, phi(N)) = 1`. The verifier rejects any `N` with a prime factor below
+  `2^16`, so each round has soundness error below `2^-16` and all 8 together
+  stay below `2^-128`.
+
+The two parts use domain-separated Fiat-Shamir challenges bound to `N`, `w` and
+the statement context. Prover and verifier must use the same `blumRounds`.
 
 ## Auxiliary setup certificates
 

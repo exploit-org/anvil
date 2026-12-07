@@ -30,7 +30,7 @@ support, and XMD:SHA-256 hash-to-curve mapping.
 
 ```groovy
 dependencies {
-    implementation platform("org.exploit.anvil:bom:0.4.1")
+    implementation platform("org.exploit.anvil:bom:0.5.0")
     implementation "org.exploit.anvil:ecc-p256"
 }
 ```
