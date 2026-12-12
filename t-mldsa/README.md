@@ -3,7 +3,7 @@
 Coordinates:
 
 ```text
-org.exploit.anvil:t-mldsa:0.4.1
+org.exploit.anvil:t-mldsa:0.5.0
 ```
 
 Java package:

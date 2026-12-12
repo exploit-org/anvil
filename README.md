@@ -19,10 +19,25 @@ coordinates use `org.exploit.anvil:{artifact}:{version}`.
 Current project version:
 
 ```text
-0.4.1
+0.5.0
 ```
 
 Gradle usage with the BOM:
+
+> [NOTE]
+> 
+> Due to Maven Central publishing limits, the latest version may not be immediately available.
+> For immediate access to the latest versions, add the exploit.org repository:
+>
+> ```groovy
+> repositories {
+>     mavenCentral()
+>
+>     maven {
+>         url = uri("https://repo.exploit.org")
+>     }
+> }
+> ```
 
 ```groovy
 dependencies {
@@ -37,8 +52,8 @@ Gradle usage without the BOM:
 
 ```groovy
 dependencies {
-    implementation "org.exploit.anvil:ecc-secp256k1:0.4.1"
-    implementation "org.exploit.anvil:paillier:0.4.1"
+    implementation "org.exploit.anvil:ecc-secp256k1:0.5.0"
+    implementation "org.exploit.anvil:paillier:0.5.0"
 }
 ```
 

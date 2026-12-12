@@ -3,7 +3,7 @@
 Coordinates:
 
 ```text
-org.exploit.anvil:bigint:0.4.1
+org.exploit.anvil:bigint:0.5.0
 ```
 
 Java packages:

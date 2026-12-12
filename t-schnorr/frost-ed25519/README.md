@@ -3,7 +3,7 @@
 Coordinates:
 
 ```text
-org.exploit.anvil:frost-ed25519:0.4.1
+org.exploit.anvil:frost-ed25519:0.5.0
 ```
 
 Java package:

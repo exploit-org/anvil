@@ -273,9 +273,6 @@ allprojects {
     }
 }
 
-def signingKey = findProperty('signingKey')
-def signingPassword = findProperty('signingPassword')
-
 configure(rootProject.ext.anvilJavaProjects.collect { project(it) }) {
     apply plugin: 'java-library'
     apply plugin: 'maven-publish'
@@ -343,14 +340,8 @@ configure(rootProject.ext.anvilJavaProjects.collect { project(it) }) {
     }
 
     signing {
-        if (signingKey) {
-            def decodedSigningKey = new String(Base64.mimeDecoder.decode(signingKey.toString()), "UTF-8")
-
-            if (!decodedSigningKey.startsWith("-----BEGIN PGP PRIVATE KEY BLOCK-----")) {
-                throw new GradleException("signingKey is not base64 of an armored private key")
-            }
-
-            useInMemoryPgpKeys(decodedSigningKey, signingPassword?.toString())
+        if (project.hasProperty('signing.gnupg.keyName')) {
+            useGpgCmd()
         }
 
         required {
@@ -424,14 +415,8 @@ project(':bom') {
     }
 
     signing {
-        if (signingKey) {
-            def decodedSigningKey = new String(Base64.mimeDecoder.decode(signingKey.toString()), "UTF-8")
-
-            if (!decodedSigningKey.startsWith("-----BEGIN PGP PRIVATE KEY BLOCK-----")) {
-                throw new GradleException("signingKey is not base64 of an armored private key")
-            }
-
-            useInMemoryPgpKeys(decodedSigningKey, signingPassword?.toString())
+        if (project.hasProperty('signing.gnupg.keyName')) {
+            useGpgCmd()
         }
 
         required {

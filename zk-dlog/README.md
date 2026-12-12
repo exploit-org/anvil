@@ -3,7 +3,7 @@
 Coordinates:
 
 ```text
-org.exploit.anvil:zk-dlog:0.4.1
+org.exploit.anvil:zk-dlog:0.5.0
 ```
 
 Java package:

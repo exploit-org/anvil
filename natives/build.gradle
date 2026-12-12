@@ -415,18 +415,10 @@ def releaseTaskNames = [
 ]
 
 signing {
-    def signingKey = findProperty('signingKey')
-    if (signingKey) {
-        def decodedSigningKey = new String(Base64.mimeDecoder.decode(signingKey.toString()), 'UTF-8')
-        if (!decodedSigningKey.startsWith('-----BEGIN PGP PRIVATE KEY BLOCK-----')) {
-            throw new GradleException('signingKey is not base64 of an armored private key')
-        }
-        useInMemoryPgpKeys(decodedSigningKey, findProperty('signingPassword')?.toString())
+    if (project.hasProperty('signing.gnupg.keyName')) {
+        useGpgCmd()
     }
 
-    // Only release tasks demand signatures; the staging repository and Maven
-    // Local stay usable without a key. The sign*Publication tasks are in every
-    // publishing graph, so they must not make signing required on their own.
     required = {
         gradle.taskGraph.allTasks.any { task ->
             task.name in releaseTaskNames || task.name.endsWith('ToCentralBundleRepository')

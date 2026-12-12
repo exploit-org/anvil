@@ -3,7 +3,7 @@
 Coordinates:
 
 ```text
-org.exploit.anvil:ecc-spi:0.4.1
+org.exploit.anvil:ecc-spi:0.5.0
 ```
 
 Java packages:

@@ -3,7 +3,7 @@
 Coordinates:
 
 ```text
-org.exploit.anvil:xchacha20-poly1305:0.4.1
+org.exploit.anvil:xchacha20-poly1305:0.5.0
 ```
 
 Java package:
