@@ -24,7 +24,6 @@ Current project version:
 
 Gradle usage with the BOM:
 
-> [NOTE]
 > 
 > Due to Maven Central publishing limits, the latest version may not be immediately available.
 > For immediate access to the latest versions, add the exploit.org repository:
@@ -38,6 +37,8 @@ Gradle usage with the BOM:
 >     }
 > }
 > ```
+> Anyway, we publish to both repositories, so feel free to use whichever you prefer.
+> 
 
 ```groovy
 dependencies {
